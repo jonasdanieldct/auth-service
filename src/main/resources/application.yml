@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: auth-service
+  profiles:
+    active: dev
+
+server:
+  port: 9000
+
+member-service:
+  base-url: ${MEMBER_SERVICE_BASE_URL:http://localhost:8081}
