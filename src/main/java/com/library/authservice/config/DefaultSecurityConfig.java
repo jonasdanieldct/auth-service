@@ -11,7 +11,10 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * Security chain for everything outside the OAuth2 endpoints (which
  * {@link AuthorizationServerConfig} handles on its own, higher-priority chain). Only
- * {@code /api/users/register} is exposed publicly; anything else would need HTTP Basic auth.
+ * {@code /api/users/register} is exposed publicly; anything else needs either HTTP Basic auth or
+ * a bearer JWT (e.g. {@code /userinfo}, validated here as a resource server using the same
+ * {@link org.springframework.security.oauth2.jwt.JwtDecoder} bean the authorization server signs
+ * with).
  */
 @Configuration
 public class DefaultSecurityConfig {
@@ -23,6 +26,7 @@ public class DefaultSecurityConfig {
 						.requestMatchers("/api/users/register").permitAll()
 						.anyRequest().authenticated())
 				.httpBasic(Customizer.withDefaults())
+				.oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
 				.csrf(csrf -> csrf.disable());
 
 		return http.build();
