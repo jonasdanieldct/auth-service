@@ -3,6 +3,19 @@ spring:
     name: auth-service
   profiles:
     active: dev
+  security:
+    oauth2:
+      client:
+        registration:
+          member-service-client:
+            provider: auth-service
+            client-id: auth-service
+            client-secret: auth-service-secret
+            authorization-grant-type: client_credentials
+            scope: internal.read
+        provider:
+          auth-service:
+            token-uri: ${AUTH_SERVICE_TOKEN_URI:http://localhost:9000/oauth2/token}
 
 server:
   port: 9000

@@ -23,7 +23,7 @@ public class AppUserDetailsService implements UserDetailsService {
 		return User.withUsername(appUser.getEmail())
 				.password(appUser.getPasswordHash())
 				.disabled(!appUser.isEnabled())
-				.authorities("ROLE_MEMBER")
+				.authorities("ROLE_" + appUser.getRole().name())
 				.build();
 	}
 }

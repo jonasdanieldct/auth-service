@@ -2,6 +2,8 @@ package com.library.authservice.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -38,6 +40,10 @@ public class AppUser {
 
 	@Column(nullable = false)
 	private boolean enabled;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private AppUserRole role;
 
 	@CreationTimestamp
 	@Column(nullable = false, updatable = false)

@@ -25,4 +25,10 @@ public class UserController {
 		RegisterUserResponse created = userService.register(request);
 		return ResponseEntity.created(URI.create("/api/users/" + created.getId())).body(created);
 	}
+
+	@PostMapping("/register-staff")
+	public ResponseEntity<RegisterUserResponse> registerStaff(@Valid @RequestBody RegisterUserRequest request) {
+		RegisterUserResponse created = userService.registerStaff(request);
+		return ResponseEntity.created(URI.create("/api/users/" + created.getId())).body(created);
+	}
 }

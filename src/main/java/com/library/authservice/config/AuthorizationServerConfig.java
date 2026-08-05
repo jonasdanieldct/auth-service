@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -22,6 +23,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.authorization.InMemoryOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -31,9 +33,11 @@ import org.springframework.security.oauth2.server.authorization.settings.Authori
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
+import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.JwtGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2AccessTokenGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2RefreshTokenGenerator;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -42,6 +46,7 @@ import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -74,9 +79,9 @@ public class AuthorizationServerConfig {
 	}
 
 	/**
-	 * Single first-party client representing the library system's own apps — trusted enough to
-	 * collect a member's password directly, which is why the (custom) password grant is
-	 * acceptable here despite being deprecated for third-party/public clients.
+	 * First-party client representing the library system's own apps — trusted enough to collect a
+	 * member's password directly, which is why the (custom) password grant is acceptable here
+	 * despite being deprecated for third-party/public clients.
 	 */
 	@Bean
 	public RegisteredClientRepository registeredClientRepository(PasswordEncoder passwordEncoder) {
@@ -94,7 +99,23 @@ public class AuthorizationServerConfig {
 						.reuseRefreshTokens(false)
 						.build())
 				.build();
-		return new InMemoryRegisteredClientRepository(libraryApp);
+
+		// Machine-to-machine client for auth-service's own outbound calls to sibling services
+		// (currently: checking member-service for an existing Member during registration). Plain
+		// client_credentials, supported natively by Spring Authorization Server — no custom grant
+		// needed, unlike the password grant above.
+		RegisteredClient authServiceInternal = RegisteredClient.withId(UUID.randomUUID().toString())
+				.clientId("auth-service")
+				.clientSecret(passwordEncoder.encode("auth-service-secret"))
+				.clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+				.authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+				.scope("internal.read")
+				.tokenSettings(TokenSettings.builder()
+						.accessTokenTimeToLive(Duration.ofMinutes(5))
+						.build())
+				.build();
+
+		return new InMemoryRegisteredClientRepository(libraryApp, authServiceInternal);
 	}
 
 	@Bean
@@ -104,10 +125,30 @@ public class AuthorizationServerConfig {
 
 	@Bean
 	public OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator(JwtEncoder jwtEncoder) {
+		JwtGenerator jwtGenerator = new JwtGenerator(jwtEncoder);
+		jwtGenerator.setJwtCustomizer(rolesClaimCustomizer());
 		return new DelegatingOAuth2TokenGenerator(
-				new JwtGenerator(jwtEncoder),
+				jwtGenerator,
 				new OAuth2AccessTokenGenerator(),
 				new OAuth2RefreshTokenGenerator());
+	}
+
+	/**
+	 * Stamps a {@code roles} claim (e.g. {@code ["ROLE_MEMBER"]} or {@code ["ROLE_STAFF"]}) onto
+	 * every access token, taken straight from the authenticated principal's
+	 * {@code GrantedAuthority}s set in {@link com.library.authservice.security.AppUserDetailsService}
+	 * (password grant) or the client's own authorities (client_credentials, e.g. auth-service's
+	 * internal client — which won't carry a ROLE_* authority, so it never satisfies a
+	 * {@code hasAuthority("ROLE_STAFF")} check downstream). This is how member-service tells a
+	 * staff token apart from an ordinary member's when deciding who may create a Member.
+	 */
+	private static OAuth2TokenCustomizer<JwtEncodingContext> rolesClaimCustomizer() {
+		return context -> {
+			if (OAuth2TokenType.ACCESS_TOKEN.equals(context.getTokenType())) {
+				Set<String> roles = AuthorityUtils.authorityListToSet(context.getPrincipal().getAuthorities());
+				context.getClaims().claim("roles", roles);
+			}
+		};
 	}
 
 	@Bean

@@ -1,5 +1,6 @@
 package com.library.authservice.dto;
 
+import com.library.authservice.entity.AppUserRole;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -18,5 +19,6 @@ public class RegisterUserResponse {
 
 	private UUID id;
 	private String email;
+	private AppUserRole role;
 	private Instant createdAt;
 }
