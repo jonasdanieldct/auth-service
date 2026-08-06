@@ -3,7 +3,7 @@
 The library system's OAuth2 Authorization Server. Its only job is to check a member's
 credentials and, if valid, issue a signed access token — it never owns membership data (name,
 address, membership status stay in [member-service](../member-service)). member-service and
-future sibling services (BookService, LoanService, ...) validate tokens as **Resource Servers**
+sibling services ([BookService](../book-service), LoanService (planned), ...) validate tokens as **Resource Servers**
 by fetching this service's public JWKS — no network call back here per request.
 
 member-service now enforces this for writes: `POST /api/members` requires a bearer token whose
